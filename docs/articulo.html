@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SonoSensor: telemetría de sensores mediante ondas audibles</title>
+<style>
+  @page { size: Letter; margin: 0.75in 0.75in 0.9in 0.75in;
+          @bottom-center { content: counter(page); font: 8pt "Times New Roman", serif; } }
+  html { font-family: "Times New Roman", Times, serif; font-size: 10pt; color: #000; }
+  body { margin: 0; }
+  header { text-align: center; margin-bottom: 10pt; }
+  header h1 { font-size: 22pt; font-weight: normal; line-height: 1.1; margin: 0 0 8pt; }
+  header .author { font-size: 11pt; margin: 0; }
+  header .aff { font-size: 9pt; font-style: italic; margin: 0; }
+  main { column-count: 2; column-gap: 0.25in; text-align: justify; hyphens: auto; line-height: 1.12; }
+  p { margin: 0 0 4pt; text-indent: 1.5em; }
+  p.ni, .abs p, figcaption, .tcap { text-indent: 0; }
+  .abs p { font-size: 9pt; font-weight: bold; line-height: 1.1; }
+  .abs p span { font-weight: normal; }
+  h2 { font-size: 9pt; font-weight: normal; text-align: center; text-transform: uppercase;
+       margin: 9pt 0 4pt; break-after: avoid; }
+  h3 { font-size: 10pt; font-weight: normal; font-style: italic; margin: 6pt 0 3pt; break-after: avoid; }
+  figure { margin: 6pt 0; break-inside: avoid; text-align: center; }
+  figcaption { font-size: 8pt; text-align: center; margin-top: 2pt; }
+  .tcap { font-size: 8pt; text-align: center; margin: 7pt 0 2pt; text-transform: uppercase; break-after: avoid; }
+  table { border-collapse: collapse; width: 100%; font-size: 7.5pt; margin-bottom: 3pt; break-inside: avoid; }
+  th { border-top: 0.8pt solid #000; border-bottom: 0.5pt solid #000; padding: 1.5pt 2pt; }
+  td { padding: 1.2pt 2pt; vertical-align: top; text-align: center; }
+  td:first-child, th:first-child { text-align: left; }
+  tr:last-child td { border-bottom: 0.8pt solid #000; }
+  .note { font-size: 8pt; text-align: center; text-indent: 0; }
+  .frame { display: flex; font-size: 7pt; text-align: center; margin: 0 0 2pt; }
+  .frame div { border: 0.6pt solid #000; padding: 3pt 2pt; }
+  code { font-family: "Courier New", monospace; font-size: 8.5pt; }
+  .refs p { font-size: 8pt; text-indent: -1.9em; padding-left: 1.9em; margin: 0 0 2pt; line-height: 1.08; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SonoSensor: telemetría de sensores mediante ondas audibles con un módem MFSK de software</h1>
+  <p class="author">Sebastián Theran Gonzales</p>
+  <p class="aff">Universidad de la Costa (CUC), Barranquilla, Colombia &middot; steheran1@cuc.edu.co</p>
+</header>
+
+<main>
+<div class="abs">
+<p>Resumen:<span>Este trabajo presenta SonoSensor, un sistema que envía lecturas de sensores por sonido entre dispositivos cercanos usando solo altavoz y micrófono. Define un formato de lectura de 4 + 3<i>n</i> bytes con número de secuencia para detectar pérdidas, y lo transmite con un módem MFSK propio de 3 bytes por símbolo con corrección Reed&ndash;Solomon. Incluye una aplicación web que actúa como sensor, con los sensores del móvil, o como panel con gráficas en vivo, y un emisor para ESP32 en C++ portable. Una lectura de 4 medidas dura entre 1,53 y 2,75 s según el perfil. En simulación con ruido blanco, todas las lecturas llegan desde &minus;14 dB con el perfil más robusto y desde &minus;10 dB con los rápidos. Por aire, en un portátil y una sala, llegaron 55 de 60 lecturas con ganancia alta o media y 6 de 30 con ganancia baja. Ninguna lectura, de 3300 simuladas y 90 por aire, llegó con datos erróneos: las fallas se manifiestan como pérdidas que el panel detecta.</span></p>
+<p>Palabras clave:<span><i>comunicación acústica, telemetría, internet de las cosas, MFSK, Reed&ndash;Solomon, ESP32.</i></span></p>
+<p>Abstract:<span>This paper presents SonoSensor, a system that sends sensor readings over sound between nearby devices using only a speaker and a microphone. It defines a 4 + 3<i>n</i>-byte reading format with a sequence number to detect losses, transmitted with an in-house MFSK modem with 3 bytes per symbol and Reed&ndash;Solomon coding. It includes a web application that acts as a sensor, using the phone&rsquo;s sensors, or as a dashboard with live charts, and a portable C++ transmitter for the ESP32. A four-measurement reading lasts 1.53 to 2.75 s depending on the profile. In white-noise simulation, every reading arrives from &minus;14 dB with the most robust profile and from &minus;10 dB with the faster ones. Over the air, on one laptop in one room, 55 of 60 readings arrived at high or medium gain and 6 of 30 at low gain. No reading, out of 3,300 simulated and 90 over the air, arrived with wrong data: failures show up as losses that the dashboard detects.</span></p>
+<p>Index Terms:<span><i>acoustic communication, telemetry, Internet of Things, MFSK, Reed&ndash;Solomon, ESP32.</i></span></p>
+</div>
+
+<h2>I. Introducción</h2>
+<p>La comunicación por sonido usa los altavoces y micrófonos presentes en teléfonos, computadoras y dispositivos IoT para intercambiar datos sin infraestructura de radio [1]. Sus ventajas son el hardware ubicuo y un alcance limitado de forma natural por las paredes; sus desventajas, la baja tasa y la sensibilidad al ruido y a la reverberación [2], [3]. Esa combinación encaja con la telemetría de sensores: cada lectura ocupa pocos bytes, se repite periódicamente y tolera perder alguna, mientras que un enlace sin radio ni red simplifica la instalación en un aula o un laboratorio.</p>
+<p>Este trabajo presenta SonoSensor, un sistema de telemetría por sonido con un módem acústico propio inspirado en ggwave [4]. Sus aportes son: (i) un formato binario de lectura de 4 + 3<i>n</i> bytes con detección de lecturas perdidas por número de secuencia; (ii) una aplicación web sin dependencias que hace de sensor, con los sensores del móvil, o de panel, con gráficas en vivo; (iii) un emisor para ESP32 en C++ portable, y (iv) mediciones de entrega en simulación y por aire.</p>
+
+<h2>II. Trabajos relacionados</h2>
+<p>Los módems acústicos para computación ubicua se documentaron a comienzos de los años 2000 [2], y la idea de usar el audio como red se planteó explícitamente en [1]. Putz <i>et al.</i> evaluaron esquemas de transmisión acústica entre teléfonos con más de 11&nbsp;000 transmisiones y concluyeron que la mayoría funciona en condiciones favorables pero se degrada en entornos reales [3]. ggwave [4] es una biblioteca abierta de FSK multitono con corrección Reed&ndash;Solomon [5] que en esa evaluación alcanzó 268 bps netos. La banda casi ultrasónica permite enlaces menos molestos con hardware de consumo [6], y las balizas ultrasónicas ya se usan en aplicaciones comerciales, con riesgos de privacidad documentados [7]. Frente a estos trabajos, centrados en la tasa o en el intercambio de mensajes, SonoSensor se enfoca en un caso de uso concreto, la telemetría periódica, y mide la entrega de lecturas en lugar de la tasa de bits.</p>
+
+<h2>III. Diseño</h2>
+<h3>A. Formato de la lectura</h3>
+<p>Una lectura es formato (1 byte), dispositivo (1), secuencia (2) y <i>n</i> medidas de 3 bytes: tipo de sensor y valor ×100 en un entero de 16 bits con signo (Fig. 1). El bit alto del tipo marca una medida simulada, para que el panel nunca la presente como real. Con 4 medidas la lectura ocupa 16 bytes; el máximo, 14 medidas, cabe en un solo fragmento del módem. Python, JavaScript y C++ comprueban el mismo vector de bytes.</p>
+<figure>
+  <div class="frame">
+    <div style="flex:1;background:#D9E2F3">Formato</div>
+    <div style="flex:1.2;background:#D9E2F3">Dispositivo</div>
+    <div style="flex:1.6;background:#FFF2CC">Secuencia (2 B)</div>
+    <div style="flex:4;background:#E2EFDA"><i>n</i> &times; [sensor (1) | valor (2)]</div>
+  </div>
+  <figcaption>Fig. 1. Formato de una lectura de SonoSensor.</figcaption>
+</figure>
+<p>El panel guarda la última secuencia de cada dispositivo: un salto indica lecturas perdidas, una secuencia repetida se descarta y un salto mayor que 1000 se interpreta como reinicio del sensor.</p>
+<h3>B. Capa física</h3>
+<p>La lectura se transmite con el módem del proyecto: bloque de longitud con su propio Reed&ndash;Solomon, fragmento con cabecera y etiqueta HMAC-SHA256, paridad de 20 o 32 bytes según el perfil, y modulación MFSK a 48 kHz con 3 bytes por símbolo (6 tonos simultáneos entre 1875 y 6328 Hz) entre dos chirps de 150 ms. Los perfiles Robusto, Normal y Rápido usan símbolos de 128, 64 y 64 ms. Con una clave compartida, la lectura se cifra y se autentica, y el receptor puede rechazar repeticiones.</p>
+<h3>C. Emisores</h3>
+<p>La web en modo Sensor mide inclinación y aceleración con el acelerómetro del móvil y la batería con la Battery API; la temperatura y la humedad son simuladas, porque los navegadores no las exponen. Emite cada 5 a 60 s, con una variación aleatoria de &plusmn;10 % para que dos sensores no queden sincronizados. El emisor para ESP32 genera la misma señal en C++ portable (Reed&ndash;Solomon, SHA-256 y modulador por bloques con una tabla de senos) y la envía a un amplificador I2S; admite un sensor DHT22 y una fotorresistencia.</p>
+<h3>D. Panel</h3>
+<p>El panel captura el micrófono con un <i>AudioWorklet</i> y decodifica en un <i>Worker</i> con el receptor en flujo del módem, que detecta el chirp, lee la longitud y decodifica en cuanto termina la lectura. Muestra una tarjeta por dispositivo con la entrega acumulada, una gráfica por tipo de sensor y exporta CSV.</p>
+
+<h2>IV. Metodología</h2>
+<p><b>Simulación.</b> Lecturas de 4 medidas con valores aleatorios, ruido blanco gaussiano con la SNR calculada sobre la potencia media de toda la señal (chirps incluidos), 100 intentos por punto, de &minus;20 a 0 dB, con semilla fija. Se cuentan lecturas recibidas idénticas y erróneas.</p>
+<p><b>Por aire.</b> Altavoz y micrófono integrados del mismo portátil, en una sala, con el volumen del sistema fijo y no medido. Un sensor simulado emitió, para cada perfil y para tres ganancias digitales (1; 0,25 y 0,06), una sesión continua de 10 lecturas de 4 medidas, una cada 5 s: 90 lecturas en total. Cada sesión se grabó entera y se decodificó con el receptor en flujo de la web, en trozos de 4096 muestras como el panel. El ruido de la sala se estimó con el nivel RMS del primer segundo de cada grabación, antes de la primera lectura.</p>
+
+<h2>V. Resultados</h2>
+<div class="tcap">Tabla I. Duración de una lectura y máximo de lecturas por minuto</div>
+<table>
+<tr><th>Medidas (bytes)</th><th>Robusto</th><th>Normal</th><th>Rápido</th></tr>
+<tr><td>1 (7 B)</td><td>2,36 s / 25,4</td><td>1,60 s / 37,6</td><td>1,34 s / 44,8</td></tr>
+<tr><td>4 (16 B)</td><td>2,75 s / 21,8</td><td>1,79 s / 33,6</td><td>1,53 s / 39,2</td></tr>
+<tr><td>8 (28 B)</td><td>3,26 s / 18,4</td><td>2,04 s / 29,4</td><td>1,79 s / 33,6</td></tr>
+<tr><td>14 (46 B)</td><td>4,03 s / 14,9</td><td>2,43 s / 24,7</td><td>2,17 s / 27,6</td></tr>
+</table>
+<p class="note">Cálculo sobre la señal generada. Lecturas por minuto si el sensor emitiera sin pausa.</p>
+<p>La duración crece poco con el número de medidas: con una sola medida, la lectura (7 bytes) ocupa en Robusto unos 0,3 s de los 2,36 s; el resto es sobrecarga fija de chirps, bloque de longitud, cabecera, etiqueta y paridad. Agrupar varias medidas en una lectura es, por tanto, mucho más eficiente que enviarlas por separado.</p>
+<div class="tcap">Tabla II. Simulación: lecturas recibidas de 100 (16 B)</div>
+<table>
+<tr><th>SNR (dB)</th><th>&minus;18</th><th>&minus;16</th><th>&minus;14</th><th>&minus;12</th><th>&minus;10</th><th>&minus;8 a 0</th></tr>
+<tr><td>Robusto</td><td>0</td><td>79</td><td>100</td><td>100</td><td>100</td><td>100</td></tr>
+<tr><td>Normal</td><td>0</td><td>0</td><td>0</td><td>48</td><td>100</td><td>100</td></tr>
+<tr><td>Rápido</td><td>0</td><td>0</td><td>0</td><td>11</td><td>100</td><td>100</td></tr>
+</table>
+<p class="note">Simulación con ruido blanco; SNR sobre toda la señal. Ninguna lectura llegó con datos erróneos.</p>
+<p>La entrega pasa de nula a completa en unos 4 dB: Robusto recibe todas las lecturas desde &minus;14 dB, y Normal y Rápido desde &minus;10 dB. A &minus;20 dB no llegó ninguna con ningún perfil. En las 3300 lecturas simuladas ninguna llegó con datos erróneos: cuando el canal falla, la lectura se pierde y el panel lo detecta por la secuencia, pero no muestra un valor equivocado. Robusto compra 4 dB de margen al precio de un 80 % más de duración que Rápido.</p>
+<div class="tcap">Tabla III. Por aire: lecturas recibidas de 10 por sesión</div>
+<table>
+<tr><th>Ganancia</th><th>Robusto</th><th>Normal</th><th>Rápido</th><th>Total</th></tr>
+<tr><td>1</td><td>10</td><td>8</td><td>10</td><td>28/30</td></tr>
+<tr><td>0,25</td><td>9</td><td>10</td><td>8</td><td>27/30</td></tr>
+<tr><td>0,06</td><td>3</td><td>2</td><td>1</td><td>6/30</td></tr>
+<tr><td>Total</td><td>22</td><td>20</td><td>19</td><td>61/90</td></tr>
+</table>
+<p class="note">Aire: un portátil, una sala, volumen del sistema fijo. 10 lecturas por celda.</p>
+<p>Con las ganancias 1 y 0,25 llegaron 55 de 60 lecturas (92 %); con 0,06, 6 de 30. Ninguna llegó con datos erróneos, y el receptor entregó cada lectura una media de 0,33 s después de terminar su señal, lo que tarda en completarse un trozo de audio más la decodificación. Las diferencias entre perfiles no son concluyentes con 10 lecturas por celda: Normal perdió 2 con ganancia 1 y ninguna con 0,25, lo contrario de lo esperable. El ruido de la sala varió entre sesiones: su nivel RMS fue de 0,006 a 0,013 (unos 7 dB de diferencia), suficiente para explicar esas inversiones.</p>
+
+<h2>VI. Discusión y límites</h2>
+<p>La telemetría encaja con un canal acústico de baja tasa: cada lectura ocupa pocos bytes, se repite y tolera pérdidas aisladas, siempre que el receptor las detecte. En todas las pruebas, las fallas fueron pérdidas, nunca valores erróneos, gracias a la paridad Reed&ndash;Solomon y a la etiqueta de cada fragmento; el número de secuencia convierte esas pérdidas en una medida de entrega visible en el panel. Con un intervalo de 10 s y lecturas de 1,5 a 2,8 s, un sensor ocupa entre el 15 y el 28 % del tiempo del canal, de modo que caben pocos sensores por sala. Sin un mecanismo de acceso al medio, dos sensores que coinciden se pierden ambas lecturas; la variación aleatoria del intervalo solo evita que coincidan siempre. Agrupar medidas en una lectura es mucho más eficiente que enviarlas por separado, porque la sobrecarga fija domina la duración.</p>
+<p><b>Amenazas a la validez.</b> Las mediciones por aire usan un solo portátil, que emite y graba a la vez, en una sala, con 10 lecturas por celda y un ruido que varió entre sesiones; no hay pruebas entre dos dispositivos ni a distancias controladas. La simulación solo incluye ruido blanco, sin reverberación ni respuesta del altavoz. Los sensores del navegador (acelerómetro y batería) se probaron solo en un equipo de escritorio, sin acelerómetro; la temperatura y la humedad de la web son simuladas. El firmware del ESP32 no se ha compilado ni probado en hardware: en el equipo de desarrollo no había compilador de C++.</p>
+
+<h2>VII. Conclusiones</h2>
+<p>SonoSensor muestra que un módem acústico MFSK de software sirve para telemetría de sensores: basta un formato de lectura compacto con número de secuencia para que el panel grafique los valores y mida la entrega. Una lectura de 4 medidas dura de 1,5 a 2,8 s; en simulación llega siempre desde &minus;14 o &minus;10 dB según el perfil, y por aire llegaron 55 de 60 lecturas a ganancia alta o media, sin ningún dato erróneo. Quedan pendientes las pruebas entre dispositivos reales y a varias distancias, con varios sensores a la vez, y la validación del emisor para ESP32 en hardware.</p>
+
+<h2>Uso de inteligencia artificial</h2>
+<p>En el desarrollo del código se usó un asistente de programación basado en inteligencia artificial. El autor definió los objetivos, tomó las decisiones de diseño y es responsable del contenido.</p>
+
+<h2>Referencias</h2>
+<div class="refs">
+<p>[1] A. Madhavapeddy, D. Scott, A. Tse y R. Sharp, &ldquo;Audio networking: The forgotten wireless technology,&rdquo; <i>IEEE Pervasive Comput.</i>, vol. 4, no. 3, pp. 55&ndash;60, jul.&ndash;sep. 2005, doi: 10.1109/MPRV.2005.50.</p>
+<p>[2] C. V. Lopes y P. M. Q. Aguiar, &ldquo;Acoustic modems for ubiquitous computing,&rdquo; <i>IEEE Pervasive Comput.</i>, vol. 2, no. 3, pp. 62&ndash;71, jul.&ndash;sep. 2003, doi: 10.1109/MPRV.2003.1228528.</p>
+<p>[3] F. Putz, P. Fortmann, J. Frank, C. Haugwitz, M. Kupnik y M. Hollick, &ldquo;Evaluating acoustic data transmission schemes for ad-hoc communication between nearby smart devices,&rdquo; <i>ACM Trans. Internet Things</i>, vol. 7, no. 1, art. 8, feb. 2026; arXiv:2602.02249.</p>
+<p>[4] G. Gerganov, &ldquo;ggwave: Tiny data-over-sound library,&rdquo; GitHub, 2020. [En línea]. Disponible: https://github.com/ggerganov/ggwave (commit 060aec7, consultado el 28 oct. 2026).</p>
+<p>[5] I. S. Reed y G. Solomon, &ldquo;Polynomial codes over certain finite fields,&rdquo; <i>J. Soc. Ind. Appl. Math.</i>, vol. 8, no. 2, pp. 300&ndash;304, 1960.</p>
+<p>[6] P. Getreuer, C. Gnegy, R. F. Lyon y R. A. Saurous, &ldquo;Ultrasonic communication using consumer hardware,&rdquo; <i>IEEE Trans. Multimedia</i>, vol. 20, no. 6, pp. 1277&ndash;1290, 2018, doi: 10.1109/TMM.2017.2766049.</p>
+<p>[7] V. Mavroudis, S. Hao, Y. Fratantonio, F. Maggi, C. Kruegel y G. Vigna, &ldquo;On the privacy and security of the ultrasound ecosystem,&rdquo; <i>Proc. Privacy Enhancing Technol.</i>, vol. 2017, no. 2, pp. 95&ndash;112, 2017, doi: 10.1515/popets-2017-0018.</p>
+</div>
+</main>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="description" content="SonoSensor: lecturas de sensores enviadas por sonido entre dispositivos cercanos y graficadas en vivo.">
+  <meta name="theme-color" content="#1f5fbf">
+  <title>SonoSensor</title>
+  <link rel="icon" type="image/svg+xml" href="icono.svg?v=20261127c">
+  <link rel="stylesheet" href="style.css?v=20261127c">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <img src="icono.svg?v=20261127c" alt="" width="36" height="36">
+        <div>
+          <h1>SonoSensor</h1>
+          <p>Telemetría por sonido</p>
+        </div>
+      </div>
+      <nav class="modes" role="tablist" aria-label="Modo">
+        <button id="tab-panel" class="mode" type="button" role="tab" aria-controls="view-panel" aria-selected="true"><span id="dot-panel" class="dot" aria-hidden="true"></span>Panel</button>
+        <button id="tab-sensor" class="mode" type="button" role="tab" aria-controls="view-sensor" aria-selected="false"><span id="dot-sensor" class="dot" aria-hidden="true"></span>Sensor</button>
+        <button id="tab-settings" class="mode" type="button" role="tab" aria-controls="view-settings" aria-selected="false">Ajustes</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <section id="view-panel" class="view" role="tabpanel" aria-labelledby="tab-panel">
+      <div class="card status-card">
+        <div class="statusline">
+          <span id="rx-status" class="status" role="status">Micrófono apagado</span>
+          <progress id="rx-progress" class="progress rx" max="1" value="0" aria-label="Avance de la recepción" hidden></progress>
+          <button id="listen" type="button" class="primary">Activar micrófono</button>
+        </div>
+        <p id="panel-hint" class="hint">Abre SonoSensor en otro móvil, elige <b>Sensor</b> y pulsa <b>Iniciar envío</b>. Aquí, activa el micrófono: cada lectura aparece en las tarjetas y en las gráficas. Sin otro equipo, prueba <b>Ajustes → Simular lecturas</b>.</p>
+      </div>
+      <div id="devices" class="devices" aria-live="polite"></div>
+      <div id="charts" class="charts"></div>
+      <div class="card" id="log-card" hidden>
+        <div class="card-head">
+          <h2 id="log-title">Registro</h2>
+          <div class="actions" id="panel-actions">
+            <button id="export" type="button">Exportar CSV</button>
+            <button id="clear" type="button">Borrar datos</button>
+          </div>
+        </div>
+        <ol id="log" class="log" aria-labelledby="log-title"></ol>
+      </div>
+    </section>
+
+    <section id="view-sensor" class="view" role="tabpanel" aria-labelledby="tab-sensor" hidden>
+      <div class="card">
+        <h2>Este equipo como sensor</h2>
+        <p class="hint">Mide y emite sus lecturas por el altavoz cada cierto tiempo. Mantén la página abierta y la pantalla encendida.</p>
+        <div class="grid-2">
+          <div class="field">
+            <label for="device-id">Número de dispositivo</label>
+            <input id="device-id" type="number" min="0" max="255" step="1" inputmode="numeric">
+          </div>
+          <div class="field">
+            <label for="interval">Enviar cada</label>
+            <select id="interval">
+              <option value="5">5 s</option>
+              <option value="10" selected>10 s</option>
+              <option value="20">20 s</option>
+              <option value="30">30 s</option>
+              <option value="60">60 s</option>
+            </select>
+          </div>
+        </div>
+        <fieldset class="field">
+          <legend>Qué enviar</legend>
+          <label class="check"><input type="checkbox" id="s-tilt" checked> Inclinación (cabeceo y alabeo), del acelerómetro</label>
+          <label class="check"><input type="checkbox" id="s-accel"> Aceleración total, del acelerómetro</label>
+          <label class="check"><input type="checkbox" id="s-battery" checked> Batería</label>
+          <label class="check"><input type="checkbox" id="s-temp" checked> Temperatura simulada</label>
+          <label class="check"><input type="checkbox" id="s-hum"> Humedad simulada</label>
+          <p id="sensor-support" class="hint"></p>
+        </fieldset>
+        <div class="statusline">
+          <span id="tx-status" class="status" role="status">Detenido</span>
+          <progress id="tx-progress" class="progress" max="1" value="0" aria-label="Avance del envío" hidden></progress>
+          <button id="start" type="button" class="primary">Iniciar envío</button>
+        </div>
+      </div>
+      <div id="last-sent" class="card last-sent" hidden></div>
+    </section>
+
+    <section id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings" hidden>
+      <div class="card">
+        <h2>Envío</h2>
+        <div class="field">
+          <label for="volume">Volumen: <output id="volume-value" for="volume">100 %</output></label>
+          <input id="volume" type="range" min="5" max="100" step="5" value="100">
+        </div>
+        <fieldset class="field">
+          <legend>Protocolo</legend>
+          <div id="protocols" class="protocols"></div>
+          <p class="hint">El panel reconoce los tres solo. Robusto aguanta mejor el ruido y la distancia; Rápido tarda casi la mitad.</p>
+        </fieldset>
+      </div>
+      <div class="card">
+        <h2>Seguridad</h2>
+        <div class="field">
+          <label for="key">Clave compartida (opcional)</label>
+          <input id="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-hint">
+          <p id="key-hint" class="hint">Con clave, las lecturas se cifran y se autentican, y el panel solo acepta las que usan la misma clave. Pon la misma en el sensor y en el panel.</p>
+          <label class="check">
+            <input id="replay-guard" type="checkbox" checked>
+            Rechazar lecturas repetidas o con más de 2 minutos (con clave; exige la hora bien puesta en ambos equipos)
+          </label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Simular lecturas</h2>
+        <p class="hint">Genera lecturas de dos sensores ficticios, les suma ruido y las pasa por el receptor, sin micrófono. Sirven para ver el panel en marcha.</p>
+        <div class="field">
+          <label for="sim-snr">Ruido (SNR): <output id="sim-snr-value" for="sim-snr">−8 dB</output></label>
+          <input id="sim-snr" type="range" min="-16" max="6" step="1" value="-8">
+        </div>
+        <div class="actions">
+          <button id="simulate" type="button" class="primary">Simular 20 lecturas</button>
+        </div>
+        <p id="sim-result" class="hint" role="status"></p>
+      </div>
+      <p class="credits">SonoSensor, por Sebastián Theran Gonzales (CUC). Usa un módem acústico propio inspirado en <a href="https://github.com/ggerganov/ggwave">ggwave</a> de Georgi Gerganov (MIT). Sin clave, las lecturas viajan en claro y cualquiera cerca puede oírlas o imitarlas. Los valores con * son simulados.</p>
+    </section>
+  </main>
+  <script type="module" src="app.js?v=20261127c"></script>
+</body>
+</html>

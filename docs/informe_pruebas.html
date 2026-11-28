@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SonoSensor: pruebas, hallazgos y mejoras</title>
+<style>
+  @page { size: Letter; margin: 0.8in 0.8in 0.85in 0.8in;
+          @bottom-center { content: counter(page); font: 8pt "Times New Roman", serif; } }
+  html { font-family: "Times New Roman", Times, serif; font-size: 10.5pt; color: #000; background: #fff; }
+  body { margin: 0 auto; max-width: 6.9in; line-height: 1.28; }
+  header { text-align: center; margin-bottom: 14pt; }
+  h1 { font-size: 20pt; font-weight: normal; line-height: 1.1; margin: 0 0 6pt; }
+  .author { font-size: 11pt; margin: 0; }
+  .aff { font-size: 9pt; font-style: italic; margin: 0; }
+  h2 { font-size: 12.5pt; margin: 16pt 0 5pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul { margin: 0 0 6pt; padding-left: 1.3em; }
+  li { margin-bottom: 3pt; }
+  code { font-family: "Courier New", monospace; font-size: 8.8pt; }
+  table { border-collapse: collapse; width: 100%; font-size: 9pt; line-height: 1.2; margin: 4pt 0 8pt; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th { text-align: left; border-top: 1pt solid #000; border-bottom: 0.6pt solid #000; padding: 3pt 4pt; vertical-align: bottom; }
+  td { padding: 3pt 4pt; vertical-align: top; border-bottom: 0.3pt solid #999; }
+  tbody tr:last-child td { border-bottom: 1pt solid #000; }
+  td.n, th.n { text-align: center; white-space: nowrap; }
+  .tipo { font-size: 7.6pt; font-weight: bold; white-space: nowrap; }
+  .nota { font-size: 8.8pt; }
+  .aviso { border: 0.8pt solid #000; padding: 6pt 8pt; margin: 8pt 0; break-inside: avoid; }
+  .aviso p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SonoSensor: pruebas, hallazgos y mejoras</h1>
+  <p class="author">Sebastián Theran Gonzales</p>
+  <p class="aff">Universidad de la Costa (CUC), Barranquilla, Colombia &middot; steheran1@cuc.edu.co &middot; 27 de noviembre de 2026</p>
+</header>
+
+<p>Este informe reúne las pruebas realizadas a SonoSensor, lo que se encontró en ellas y qué se cambió. Cada resultado indica su tipo: <span class="tipo">AUTO</span> prueba automática, <span class="tipo">NAV</span> prueba en el navegador, <span class="tipo">SIM</span> simulación con ruido y <span class="tipo">AIRE</span> medición real con altavoz y micrófono.</p>
+
+<h2>1. Resumen</h2>
+<p>SonoSensor consta de un módem acústico, un formato de lectura, una web con modos Sensor y Panel, y un emisor para ESP32. Pasan las 93 pruebas de Python y las 118 de JavaScript. En simulación, todas las lecturas llegan desde &minus;14 dB (Robusto) y &minus;10 dB (Normal y Rápido). Por aire llegaron 61 de 90 lecturas: 55 de 60 con ganancia alta o media y 6 de 30 con ganancia baja. Ninguna lectura llegó con datos erróneos. Falta probar entre dos dispositivos reales y compilar el firmware.</p>
+
+<h2>2. Pruebas automáticas</h2>
+<table>
+<thead><tr><th>Conjunto</th><th class="n">Pruebas</th><th>Qué comprueba</th></tr></thead>
+<tbody>
+<tr><td><code>modem/tests/test_telemetria.py</code></td><td class="n">22</td><td>Vector común de bytes, ida y vuelta, recorte y redondeo, entradas inválidas, seguimiento de pérdidas, repeticiones, reinicios y paso de 65 535 a 0, y lecturas por el módem en los tres perfiles, con y sin clave.</td></tr>
+<tr><td><code>web/test/telemetria.mjs</code></td><td class="n">27</td><td>Lo mismo en JavaScript, más la lectura de WAV emitidos por Python (interoperabilidad) y los cálculos de inclinación y aceleración.</td></tr>
+<tr><td><code>modem/tests/</code> del módem</td><td class="n">71</td><td>Pruebas del módem: Reed&ndash;Solomon, tramas, cifrado, protección contra repetición, alineación y CLI.</td></tr>
+<tr><td><code>web/test/roundtrip.mjs</code> y <code>stream.mjs</code></td><td class="n">91</td><td>Pruebas del módem en JavaScript y de su receptor en flujo.</td></tr>
+</tbody>
+</table>
+<p>Pasan las 93 de Python y las 118 de JavaScript <span class="tipo">AUTO</span>. El mismo vector (<code>01070201 010929 8217e8 05fb2e</code>) está en las pruebas de Python, de JavaScript y en la prueba de PC del firmware, de modo que los tres emisores producen los mismos bytes por construcción.</p>
+
+<h2>3. Pruebas en el navegador</h2>
+<ul>
+<li><span class="tipo">NAV</span> Simular lecturas, Robusto: 20 de 20 lecturas recibidas a &minus;8 dB y también a &minus;14 dB; aparecen las dos tarjetas y las gráficas de temperatura y humedad, en línea discontinua por ser simuladas.</li>
+<li><span class="tipo">NAV</span> Micrófono simulado (un flujo de audio sintético en lugar del micrófono real, porque el navegador de pruebas no da acceso al micrófono): se emitieron las lecturas 0, 1 y 3 del dispositivo 9 en Robusto, Rápido al 20 % de amplitud y Normal, y un mensaje de texto. Las tres lecturas llegaron, el panel contó 1 perdida (la 2) y una entrega del 75 %, y el texto se anotó como «no es una lectura» sin graficarse.</li>
+<li><span class="tipo">NAV</span> Modo Sensor: dos lecturas emitidas con 5 s de intervalo; muestra los bytes enviados y la duración (10 bytes en 2,49 s con temperatura simulada y batería). En el equipo de prueba no hay acelerómetro y la página lo indica.</li>
+<li><span class="tipo">NAV</span> Diseño: sin desbordamiento horizontal a 375 px de ancho, en tema claro y oscuro, y sin errores en la consola.</li>
+</ul>
+
+<h2>4. Simulación</h2>
+<p>Lecturas de 4 medidas (16 bytes) con valores aleatorios, ruido blanco gaussiano con la SNR medida sobre toda la señal, 100 intentos por punto de &minus;20 a 0 dB y semilla fija (<code>modem/bench_telemetria.py</code>, resultados en <code>modem/resultados/sim_entrega.csv</code>) <span class="tipo">SIM</span>. Lecturas recibidas de 100:</p>
+<table>
+<thead><tr><th>Perfil</th><th class="n">&minus;20</th><th class="n">&minus;18</th><th class="n">&minus;16</th><th class="n">&minus;14</th><th class="n">&minus;12</th><th class="n">&minus;10</th><th class="n">&minus;8 a 0</th></tr></thead>
+<tbody>
+<tr><td>Robusto</td><td class="n">0</td><td class="n">0</td><td class="n">79</td><td class="n">100</td><td class="n">100</td><td class="n">100</td><td class="n">100</td></tr>
+<tr><td>Normal</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">48</td><td class="n">100</td><td class="n">100</td></tr>
+<tr><td>Rápido</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">0</td><td class="n">11</td><td class="n">100</td><td class="n">100</td></tr>
+</tbody>
+</table>
+<p>Ninguna de las 3300 lecturas simuladas llegó con datos erróneos.</p>
+
+<h2>5. Medición por aire</h2>
+<p>Altavoz y micrófono integrados del mismo portátil (salida 4 y entrada 1), una sala, volumen del sistema fijo y no medido. Por cada perfil y ganancia, un sensor simulado emitió una sesión continua de 10 lecturas de 4 medidas, una cada 5 s; cada sesión se grabó entera y se decodificó con el receptor en flujo de la web, en trozos de 4096 muestras como el panel (<code>modem/aire/</code>, resultados en <code>modem/resultados/aire_sesiones.csv</code>) <span class="tipo">AIRE</span>. Lecturas recibidas de 10:</p>
+<table>
+<thead><tr><th>Ganancia</th><th class="n">Robusto</th><th class="n">Normal</th><th class="n">Rápido</th><th class="n">Total</th><th class="n">Ruido (RMS)</th></tr></thead>
+<tbody>
+<tr><td>1</td><td class="n">10</td><td class="n">8</td><td class="n">10</td><td class="n">28 de 30</td><td class="n">0,006&ndash;0,008</td></tr>
+<tr><td>0,25</td><td class="n">9</td><td class="n">10</td><td class="n">8</td><td class="n">27 de 30</td><td class="n">0,008&ndash;0,013</td></tr>
+<tr><td>0,06</td><td class="n">3</td><td class="n">2</td><td class="n">1</td><td class="n">6 de 30</td><td class="n">0,006&ndash;0,010</td></tr>
+<tr><td><b>Total</b></td><td class="n"><b>22</b></td><td class="n"><b>20</b></td><td class="n"><b>19</b></td><td class="n"><b>61 de 90</b></td><td class="n"></td></tr>
+</tbody>
+</table>
+<p>Ninguna lectura llegó con datos erróneos. Cada lectura se entregó una media de 0,33 s después de terminar su señal. Las diferencias entre perfiles no son concluyentes con 10 lecturas por celda, y el ruido varió entre sesiones.</p>
+
+<h2>6. Hallazgos y cambios</h2>
+<table>
+<thead><tr><th style="width:32%">Hallazgo</th><th style="width:36%">Evidencia</th><th>Cambio</th></tr></thead>
+<tbody>
+<tr><td>Un zumbador no puede emitir este formato.</td><td>El módem emite 6 tonos simultáneos; un zumbador piezoeléctrico con PWM produce uno solo.</td><td>El emisor para ESP32 usa un amplificador I2S (MAX98357A) y un altavoz.</td></tr>
+<tr><td>JavaScript y Python redondean distinto los .5.</td><td><code>Math.round(-12.5)</code> da &minus;12 y <code>round(-12.5)</code> en Python también, pero <code>Math.round(12.5)</code> da 13 y Python 12.</td><td>Redondeo al par en JavaScript y <code>lrint</code> en C++; pruebas con 0,125 y &minus;0,125 en ambos lenguajes.</td></tr>
+<tr><td>La página habría fallado al cargar.</td><td>Revisión del código antes de la primera ejecución: se mostraba la pestaña inicial antes de declarar las variables que usa el panel.</td><td>La pestaña inicial se muestra al final de la inicialización.</td></tr>
+<tr><td>El último valor de cada gráfica habría salido vacío.</td><td>Revisión del código: la etiqueta leía un campo que los puntos no tienen.</td><td>Corregido antes de la primera ejecución.</td></tr>
+<tr><td>Dos sensores con el mismo intervalo pueden chocar siempre.</td><td>Si arrancan casi a la vez, sus envíos coinciden en cada ciclo.</td><td>Cada intervalo varía al azar &plusmn;10 % (web y ESP32). No se midió con dos sensores reales.</td></tr>
+<tr><td>Un mensaje que no es lectura podía romper el panel.</td><td>Prueba con un mensaje de texto por el micrófono simulado.</td><td>Se valida el formato y se anota como «no es una lectura».</td></tr>
+<tr><td>El pico de la grabación no indica el nivel de la señal.</td><td>Las sesiones con ganancia 1 y 0,06 de Robusto tuvieron picos casi iguales (0,114 y 0,107): los picos venían de ruidos de la sala.</td><td>Para estimar el ruido se usa el RMS del primer segundo, antes de la primera lectura.</td></tr>
+<tr><td>El resultado no siempre baja al bajar la ganancia.</td><td>Normal: 8 de 10 con ganancia 1 y 10 de 10 con 0,25; el ruido de esas sesiones fue de 0,008 y 0,013 RMS.</td><td>Se informa como no concluyente. Para comparar perfiles harían falta más lecturas por celda o alternar perfiles en la misma sesión.</td></tr>
+</tbody>
+</table>
+
+<h2>7. Pendiente</h2>
+<ul>
+<li>Probar entre dos dispositivos reales: un móvil como sensor y otro como panel, a varias distancias.</li>
+<li>Compilar el firmware y ejecutar <code>firmware/prueba_pc</code>; después, probarlo en un ESP32 con el amplificador.</li>
+<li>Medir con dos o más sensores a la vez.</li>
+<li>Admitir clave en el ESP32.</li>
+</ul>
+
+<div class="aviso">
+<p><b>Uso de inteligencia artificial.</b> En el desarrollo del código se usó un asistente de programación basado en inteligencia artificial.</p>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SonoSensor: cómo funciona por dentro</title>
+<style>
+  @page { size: Letter; margin: 0.8in 0.8in 0.85in 0.8in;
+          @bottom-center { content: counter(page); font: 8pt "Times New Roman", serif; } }
+  html { font-family: "Times New Roman", Times, serif; font-size: 10.5pt; color: #000; background: #fff; }
+  body { margin: 0 auto; max-width: 6.9in; line-height: 1.28; }
+  header { text-align: center; margin-bottom: 14pt; }
+  h1 { font-size: 20pt; font-weight: normal; line-height: 1.1; margin: 0 0 6pt; }
+  .author { font-size: 11pt; margin: 0; }
+  .aff { font-size: 9pt; font-style: italic; margin: 0; }
+  h2 { font-size: 12.5pt; margin: 16pt 0 5pt; break-after: avoid; }
+  h3 { font-size: 10.5pt; font-style: italic; font-weight: normal; margin: 9pt 0 3pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 1.3em; }
+  li { margin-bottom: 3pt; }
+  code { font-family: "Courier New", monospace; font-size: 8.8pt; }
+  table { border-collapse: collapse; width: 100%; font-size: 9pt; line-height: 1.2; margin: 4pt 0 8pt; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th { text-align: left; border-top: 1pt solid #000; border-bottom: 0.6pt solid #000; padding: 3pt 4pt; vertical-align: bottom; }
+  td { padding: 3pt 4pt; vertical-align: top; border-bottom: 0.3pt solid #999; }
+  tbody tr:last-child td { border-bottom: 1pt solid #000; }
+  td.n, th.n { text-align: center; white-space: nowrap; }
+  figure { margin: 8pt 0 10pt; break-inside: avoid; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 8.8pt; text-align: center; margin-top: 3pt; }
+  svg text { font-family: Arial, Helvetica, sans-serif; fill: #000; }
+  .aviso { border: 0.8pt solid #000; padding: 6pt 8pt; margin: 8pt 0; break-inside: avoid; }
+  .aviso p:last-child { margin-bottom: 0; }
+  .b { fill: #f1f1f1; stroke: #000; stroke-width: 1; }
+  .d { fill: #d9d9d9; stroke: #000; stroke-width: 1; }
+  .l { stroke: #000; stroke-width: 1.2; fill: none; }
+  .t { font-size: 12px; text-anchor: middle; }
+  .s { font-size: 10.5px; text-anchor: middle; }
+  .h { font-size: 12px; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SonoSensor: cómo funciona por dentro</h1>
+  <p class="author">Sebastián Theran Gonzales</p>
+  <p class="aff">Universidad de la Costa (CUC), Barranquilla, Colombia &middot; steheran1@cuc.edu.co &middot; 27 de noviembre de 2026</p>
+</header>
+
+<p>SonoSensor envía lecturas de sensores por sonido: un dispositivo mide y emite cada pocos segundos una lectura codificada en tonos audibles, y otro la escucha con el micrófono, la decodifica y la grafica. Este documento explica el recorrido completo de una lectura, con los valores que usa el código entregado.</p>
+
+<h2>1. Visión general</h2>
+<p>Hay dos papeles. El <b>sensor</b> puede ser la propia web en un móvil (modo Sensor) o un ESP32 con altavoz. El <b>panel</b> es la web en modo Panel. La web es una página estática: no hay servidor ni base de datos, y las lecturas no pasan por internet; solo por el aire de la sala.</p>
+
+<figure>
+<svg viewBox="0 0 700 200" role="img" aria-label="Recorrido de una lectura del sensor al panel">
+  <defs><marker id="f1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>
+  <text x="4" y="14" class="h">Sensor (web o ESP32)</text>
+  <rect class="b" x="4" y="22" width="100" height="46" rx="3"/><text class="t" x="54" y="41">Medidas</text><text class="s" x="54" y="57">cada 10 s ±10 %</text>
+  <rect class="b" x="128" y="22" width="100" height="46" rx="3"/><text class="t" x="178" y="41">Lectura</text><text class="s" x="178" y="57">4 + 3·n bytes</text>
+  <rect class="b" x="252" y="22" width="124" height="46" rx="3"/><text class="t" x="314" y="41">Módem acústico</text><text class="s" x="314" y="57">trama, RS y tonos</text>
+  <rect class="d" x="400" y="22" width="90" height="46" rx="3"/><text class="t" x="445" y="49">Altavoz</text>
+  <path class="l" marker-end="url(#f1)" d="M104 45H128M228 45H252M376 45H400"/>
+  <path class="l" stroke-dasharray="5 4" marker-end="url(#f1)" d="M490 45H540V150H490"/>
+  <text class="s" x="552" y="100">aire</text>
+  <text x="4" y="122" class="h">Panel (web)</text>
+  <rect class="d" x="400" y="128" width="90" height="46" rx="3"/><text class="t" x="445" y="155">Micrófono</text>
+  <rect class="b" x="252" y="128" width="124" height="46" rx="3"/><text class="t" x="314" y="147">Receptor en flujo</text><text class="s" x="314" y="163">hilo aparte</text>
+  <rect class="b" x="128" y="128" width="100" height="46" rx="3"/><text class="t" x="178" y="147">Seguimiento</text><text class="s" x="178" y="163">por secuencia</text>
+  <rect class="b" x="4" y="128" width="100" height="46" rx="3"/><text class="t" x="54" y="147">Tarjetas,</text><text class="s" x="54" y="163">gráficas y CSV</text>
+  <path class="l" marker-end="url(#f1)" d="M400 151H376M252 151H228M128 151H104"/>
+</svg>
+<figcaption>Fig. 1. Recorrido de una lectura. Todo ocurre en los dos dispositivos.</figcaption>
+</figure>
+
+<h2>2. La lectura</h2>
+<p>Una lectura es un mensaje binario corto. Los cuatro primeros bytes son la cabecera y después va cada medida en 3 bytes:</p>
+<table>
+<thead><tr><th>Campo</th><th class="n">Bytes</th><th>Contenido</th></tr></thead>
+<tbody>
+<tr><td>Formato</td><td class="n">1</td><td>Versión del formato, hoy 1. Un mensaje con otro valor no se toma como lectura.</td></tr>
+<tr><td>Dispositivo</td><td class="n">1</td><td>Número del sensor, de 0 a 255; el panel separa las series por este número.</td></tr>
+<tr><td>Secuencia</td><td class="n">2</td><td>Contador de lecturas del sensor, big-endian. Vuelve a 0 tras 65 535 o al reiniciar el sensor.</td></tr>
+<tr><td>Sensor</td><td class="n">1</td><td>Tipo de medida (tabla siguiente). El bit alto (0x80) marca una medida simulada.</td></tr>
+<tr><td>Valor</td><td class="n">2</td><td>Medida × 100, entero con signo de 16 bits: de −327,68 a 327,67 con dos decimales. Lo que excede se recorta.</td></tr>
+</tbody>
+</table>
+<p>Tipos de sensor: 1 temperatura (°C), 2 humedad (%), 3 luz (%), 4 aceleración (m/s²), 5 cabeceo (°), 6 alabeo (°), 7 batería (%). Caben hasta 14 medidas (46 bytes), para que la lectura quepa en un solo fragmento del módem. El redondeo es al par en los casos .5, igual en Python (<code>round</code>), JavaScript (función propia) y C++ (<code>lrint</code>).</p>
+<p>Ejemplo, el vector común que comprueban las pruebas de Python y JS y la prueba de PC del firmware: dispositivo 7, lectura 513, temperatura 23,45 °C, humedad 61,2 % simulada y cabeceo −12,34° dan <code>01 07 02 01 | 01 09 29 | 82 17 e8 | 05 fb 2e</code>.</p>
+
+<h3>Lecturas perdidas</h3>
+<p>El panel guarda la última secuencia de cada dispositivo. Si la nueva es la siguiente, todo va bien; si salta, las intermedias cuentan como perdidas; si es la misma, es una repetición y se ignora. Un salto mayor que 1000 se toma como un reinicio del sensor y no como 1000 pérdidas. La entrega es recibidas / (recibidas + perdidas) desde la primera lectura oída. El paso de 65 535 a 0 no cuenta como pérdida.</p>
+
+<h2>3. Del byte al sonido</h2>
+<p>El módem trata la lectura como un mensaje binario cualquiera y la pasa por estas capas:</p>
+<ol>
+<li><b>Bloque de longitud.</b> 3 bytes (0xB0 más el perfil, y la longitud) con 6 de paridad Reed–Solomon.</li>
+<li><b>Fragmento.</b> Cabecera de 6 bytes, la lectura y una etiqueta HMAC-SHA256 de 4 bytes; sin clave, la etiqueta usa una clave vacía y solo detecta errores. Con clave, el contenido se cifra y la etiqueta es de 8 bytes.</li>
+<li><b>Reed–Solomon.</b> 20 bytes de paridad en Robusto y Rápido, y 32 en Normal: corrige hasta 10 o 16 bytes dañados del bloque.</li>
+<li><b>Relleno</b> hasta un múltiplo de 3 bytes.</li>
+<li><b>Modulación.</b> Un chirp de 150 ms (1,5 a 6 kHz) abre la señal y su inverso la cierra. Cada símbolo lleva 3 bytes como 6 tonos simultáneos, uno por nibble, en 6 grupos de 16 frecuencias entre 1875 y 6328 Hz. Un símbolo dura 6 tramas de 1024 muestras (128 ms) en Robusto y 3 (64 ms) en los otros dos.</li>
+</ol>
+<p>Una lectura de 4 medidas son 16 bytes, que con longitud, cabecera, etiqueta y paridad pasan a 55 (Robusto y Rápido) o 67 bytes (Normal), y con el relleno a 57 o 69. Duraciones medidas sobre la señal generada:</p>
+<table>
+<thead><tr><th>Medidas por lectura</th><th class="n">Bytes</th><th class="n">Robusto</th><th class="n">Normal</th><th class="n">Rápido</th></tr></thead>
+<tbody>
+<tr><td>1</td><td class="n">7</td><td class="n">2,36 s</td><td class="n">1,60 s</td><td class="n">1,34 s</td></tr>
+<tr><td>4</td><td class="n">16</td><td class="n">2,75 s</td><td class="n">1,79 s</td><td class="n">1,53 s</td></tr>
+<tr><td>8</td><td class="n">28</td><td class="n">3,26 s</td><td class="n">2,04 s</td><td class="n">1,79 s</td></tr>
+<tr><td>14</td><td class="n">46</td><td class="n">4,03 s</td><td class="n">2,43 s</td><td class="n">2,17 s</td></tr>
+</tbody>
+</table>
+<p>Con 4 medidas, un sensor podría enviar como máximo unas 22 lecturas por minuto en Robusto y 39 en Rápido si emitiera sin pausa. El intervalo por defecto de 10 s deja el canal libre la mayor parte del tiempo.</p>
+
+<h2>4. Los emisores</h2>
+<h3>La web en modo Sensor</h3>
+<p>Al pulsar Iniciar envío, la página pide permiso para el acelerómetro donde hace falta (iOS), crea el contexto de audio y empieza el ciclo: mide, codifica la lectura, genera la señal con el módem, la reproduce y espera el intervalo. El intervalo varía al azar ±10 % para que dos sensores no queden sincronizados chocando siempre. Mientras envía, pide mantener la pantalla encendida, porque un móvil con la pantalla apagada pausa la página.</p>
+<p>Medidas: cabeceo y alabeo se calculan de la gravedad que mide el acelerómetro (<code>atan2</code> de sus componentes); la aceleración es el módulo de ese vector; la batería viene de la Battery API, que solo ofrecen los navegadores basados en Chromium. Temperatura y humedad son <b>simuladas</b> (senoides lentas alrededor de 24 °C y 55 %), porque los navegadores no dan esos sensores; viajan marcadas y el panel las muestra con <code>*</code> y en línea discontinua.</p>
+<h3>El ESP32</h3>
+<p>El sketch genera la misma señal en el microcontrolador y la envía a un amplificador I2S (MAX98357A) a 48 kHz y 16 bits. El núcleo (<code>sono_tx.cpp</code>) es C++ portable: Reed–Solomon, SHA-256 y HMAC propios, empaquetado v1 y un modulador que produce la señal por bloques de 256 muestras sin guardarla entera en memoria. Los tonos salen de una tabla de 1024 senos: como cada frecuencia es un múltiplo entero de 48 000/1024 Hz, la fase de cada muestra es un índice exacto de la tabla. Por ahora solo emite sin clave, y no se ha compilado ni probado en hardware.</p>
+
+<h2>5. El panel</h2>
+<p>Al activar el micrófono, la página lo abre sin cancelación de eco, supresión de ruido ni control automático de ganancia, que deformarían los tonos. Un <i>AudioWorklet</i> junta bloques de 4096 muestras en el hilo de audio y los pasa a un <i>Worker</i>, donde corre el receptor en flujo del módem: detecta el chirp de inicio, lee el bloque de longitud y decodifica en cuanto llega la última muestra de la lectura. El resultado vuelve a la página, que:</p>
+<ul>
+<li>comprueba el formato: un mensaje que no es una lectura se anota como tal y no se grafica;</li>
+<li>pasa la secuencia por el seguimiento de pérdidas;</li>
+<li>actualiza la tarjeta del dispositivo (últimos valores, recibidas, perdidas, entrega y segundos desde la última);</li>
+<li>redibuja una gráfica por tipo de sensor con los últimos 10 minutos, una línea por dispositivo;</li>
+<li>guarda la lectura para exportarla a CSV (hasta 2000 lecturas).</li>
+</ul>
+<p>Para probar sin micrófono, Ajustes → Simular lecturas genera 20 lecturas de dos sensores ficticios, les suma ruido blanco con la SNR elegida y las pasa por el mismo receptor y el mismo registro.</p>
+
+<h2>6. Seguridad</h2>
+<p>Sin clave, cualquiera cerca puede oír las lecturas y emitir lecturas falsas: la etiqueta solo detecta errores del canal. Con una clave compartida (la misma en sensor y panel) el módem deriva claves con PBKDF2-HMAC-SHA256, cifra la lectura y la autentica con una etiqueta de 8 bytes; el panel puede además rechazar lecturas repetidas o con más de 2 minutos, lo que exige relojes razonablemente sincronizados. La construcción criptográfica usa primitivas estándar, pero es propia y no ha sido auditada.</p>
+
+<h2>7. Límites</h2>
+<ul>
+<li>Un solo sentido y sin confirmación: el sensor no sabe si su lectura llegó; el panel lo sabe por las secuencias.</li>
+<li>No hay control de acceso al medio: dos sensores que emiten a la vez se interfieren.</li>
+<li>Si la página del sensor pasa a segundo plano o la pantalla se apaga, el navegador puede pausar los envíos.</li>
+<li>Temperatura y humedad de la web son simuladas; las reales requieren el ESP32 con un DHT22.</li>
+<li>El firmware del ESP32 no se ha compilado ni probado en hardware.</li>
+</ul>
+
+<div class="aviso">
+<p><b>Uso de inteligencia artificial.</b> En el desarrollo del código se usó un asistente de programación basado en inteligencia artificial.</p>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,10 @@
+﻿archivo,perfil,ganancia,enviadas,recibidas,perdidas,erroneas,latencia_media_s
+robust_1.0.f32,robust,1.0,10,10,0,0,0.33
+robust_0.25.f32,robust,0.25,10,9,1,0,0.33
+robust_0.06.f32,robust,0.06,10,3,7,0,0.33
+normal_1.0.f32,normal,1.0,10,8,2,0,0.32
+normal_0.25.f32,normal,0.25,10,10,0,0,0.32
+normal_0.06.f32,normal,0.06,10,2,8,0,0.33
+fast_1.0.f32,fast,1.0,10,10,0,0,0.32
+fast_0.25.f32,fast,0.25,10,8,2,0,0.33
+fast_0.06.f32,fast,0.06,10,1,9,0,0.30
